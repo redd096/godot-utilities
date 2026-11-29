@@ -57,7 +57,7 @@ var _cell_popup: PopupMenu
 
 # cached search state
 var _last_request: Dictionary = {}
-var _last_results: Array[Dictionary] = []
+var _last_results: Array[ReferenceResult] = []
 
 # current popup target
 var _popup_item: TreeItem = null
@@ -99,7 +99,7 @@ func start_scene_search(selected_nodes: Array, include_children: bool) -> void:
 	_title_label.text = "Current Scene References — %s" % pretty_target
 	_set_status("Scanning current scene...")
 
-	var results: Array[Dictionary] = _scan_current_scene(scene_root, target_nodes, include_children)
+	var results: Array[ReferenceResult] = _scan_current_scene(scene_root, target_nodes, include_children)
 	_show_results(results)
 
 
@@ -119,7 +119,7 @@ func start_project_search(paths: PackedStringArray) -> void:
 	_set_status("Scanning project...")
 
 	# search every selected file, and show all results together (the Target column says which file is referenced)
-	var results: Array[Dictionary] = []
+	var results: Array[ReferenceResult] = []
 	for target_path in paths:
 		results.append_array(_scan_project_for_resource_path(String(target_path)))
 	_show_results(results)
@@ -221,26 +221,23 @@ func _set_status(text: String) -> void:
 	_status_label.text = text
 
 
-func _show_results(results: Array[Dictionary]) -> void:
+func _show_results(results: Array[ReferenceResult]) -> void:
 	_last_results = results
 	_tree.clear()
 	var root := _tree.create_item()
 	_preview_text.text = ""
 
-	for result in results:
+	for result: ReferenceResult in results:
+		# one row for every result, with the same text also as tooltip (useful when the text is cut)
 		var item := _tree.create_item(root)
-		item.set_text(0, result.get("location", ""))
-		item.set_text(1, result.get("kind", ""))
-		item.set_text(2, result.get("details", ""))
-		item.set_text(3, result.get("target", ""))
-		item.set_metadata(0, result)
-		item.set_tooltip_text(0, result.get("location", ""))
-		item.set_tooltip_text(1, result.get("kind", ""))
-		item.set_tooltip_text(2, result.get("details", ""))
-		item.set_tooltip_text(3, result.get("target", ""))
-
-		for column in range(4):
+		var columns: Array[String] = [result.location, result.kind, result.details, result.target]
+		for column in range(columns.size()):
+			item.set_text(column, columns[column])
+			item.set_tooltip_text(column, columns[column])
 			item.set_auto_translate_mode(column, Node.AUTO_TRANSLATE_MODE_DISABLED)
+
+		# save the result in the row, to know what to open on double click
+		item.set_metadata(0, result)
 
 	if results.is_empty():
 		_set_status("No references found.")
@@ -254,8 +251,8 @@ func _on_tree_item_selected() -> void:
 		_preview_text.text = ""
 		return
 
-	var result: Dictionary = item.get_metadata(0)
-	_preview_text.text = _format_result_text(result)
+	var result: ReferenceResult = item.get_metadata(0)
+	_preview_text.text = result.to_preview_text()
 
 
 func _on_tree_item_activated() -> void:
@@ -264,53 +261,26 @@ func _on_tree_item_activated() -> void:
 		return
 
 	var column := _tree.get_selected_column()
-	var result: Dictionary = item.get_metadata(0)
-	_open_result_for_column(result, column)
+	var result: ReferenceResult = item.get_metadata(0)
+
+	# double click in the Target column (index 3) opens the target, otherwise open the place where it was found
+	if column == 3 and result.target_action != ReferenceResult.EOpenAction.NONE:
+		_open(result.target_action, result.target_path, result.target_node_path)
+	else:
+		_open(result.location_action, result.location_path, result.location_node_path)
 
 
-func _open_result_for_column(result: Dictionary, column: int) -> void:
-	# clicking the target column opens the target, otherwise open the place where it was found
-	if column == 3:
-		_open_target(result)
-		return
-
-	_open_location(result)
-
-
-func _open_location(result: Dictionary) -> void:
-	var action := String(result.get("location_action", result.get("action", "")))
+## Open a scene, node or file in the editor
+func _open(action: ReferenceResult.EOpenAction, path: String, node_path: String) -> void:
 	match action:
-		"scene_current":
-			_plugin.focus_current_scene_node(String(result.get("location_node_path", result.get("node_path", "."))))
-		"scene_file":
-			_plugin.focus_scene_node(
-				String(result.get("location_scene_path", result.get("scene_path", ""))),
-				String(result.get("location_node_path", result.get("node_path", ".")))
-			)
-		"scene_asset":
-			_plugin.focus_scene_file(String(result.get("location_scene_path", result.get("scene_path", ""))))
-		"file":
-			_plugin.focus_file(String(result.get("location_file_path", result.get("file_path", ""))))
-		_:
-			pass
-
-
-func _open_target(result: Dictionary) -> void:
-	var action := String(result.get("target_action", ""))
-	match action:
-		"scene_current":
-			_plugin.focus_current_scene_node(String(result.get("target_node_path", ".")))
-		"scene_file":
-			_plugin.focus_scene_node(
-				String(result.get("target_scene_path", "")),
-				String(result.get("target_node_path", "."))
-			)
-		"scene_asset":
-			_plugin.focus_scene_file(String(result.get("target_scene_path", "")))
-		"file":
-			_plugin.focus_file(String(result.get("target_file_path", result.get("target", ""))))
-		_:
-			_open_location(result)
+		ReferenceResult.EOpenAction.CURRENT_SCENE_NODE:
+			_plugin.focus_current_scene_node(node_path)
+		ReferenceResult.EOpenAction.SCENE_NODE:
+			_plugin.focus_scene_node(path, node_path)
+		ReferenceResult.EOpenAction.SCENE_FILE:
+			_plugin.focus_scene_file(path)
+		ReferenceResult.EOpenAction.FILE:
+			_plugin.focus_file(path)
 
 
 func _on_rescan_pressed() -> void:
@@ -355,13 +325,8 @@ func _on_copy_summary_pressed() -> void:
 	var lines: Array[String] = []
 	lines.append(_title_label.text)
 	lines.append("")
-	for result in _last_results:
-		lines.append("- %s | %s | %s | %s" % [
-			result.get("location", ""),
-			result.get("kind", ""),
-			result.get("details", ""),
-			result.get("target", ""),
-		])
+	for result: ReferenceResult in _last_results:
+		lines.append("- %s" % result.to_line())
 
 	DisplayServer.clipboard_set("\n".join(lines))
 	_set_status("Summary copied.")
@@ -397,8 +362,8 @@ func _on_tree_gui_input(event: InputEvent) -> void:
 	_popup_column = column
 	_tree.set_selected(item, column)
 
-	var result: Dictionary = item.get_metadata(0)
-	_preview_text.text = _format_result_text(result)
+	var result: ReferenceResult = item.get_metadata(0)
+	_preview_text.text = result.to_preview_text()
 
 	_cell_popup.position = get_screen_position() + mouse_event.position
 	_cell_popup.popup()
@@ -414,13 +379,13 @@ func _on_cell_popup_id_pressed(id: int) -> void:
 		return
 
 	if id == POPUP_COPY_ROW:
-		var result: Dictionary = _popup_item.get_metadata(0)
-		DisplayServer.clipboard_set(_format_result_line(result))
+		var result: ReferenceResult = _popup_item.get_metadata(0)
+		DisplayServer.clipboard_set(result.to_line())
 		_set_status("Row copied.")
 
 
-func _scan_current_scene(scene_root: Node, target_nodes: Array[Node], include_children: bool) -> Array[Dictionary]:
-	var results: Array[Dictionary] = []
+func _scan_current_scene(scene_root: Node, target_nodes: Array[Node], include_children: bool) -> Array[ReferenceResult]:
+	var results: Array[ReferenceResult] = []
 	var target_path_set := _build_target_path_set(scene_root, target_nodes, include_children)
 
 	# pack the open scene so we can inspect stored node data and connections
@@ -459,19 +424,14 @@ func _scan_current_scene(scene_root: Node, target_nodes: Array[Node], include_ch
 		var target_path := _normalize_node_path_string(state.get_connection_target(connection_idx))
 
 		if target_path_set.has(target_path):
-			_add_unique_result(results, {
-				"location": source_path,
-				"kind": "Signal",
-				"details": "%s -> %s()" % [
-					String(state.get_connection_signal(connection_idx)),
-					String(state.get_connection_method(connection_idx)),
-				],
-				"target": target_path,
-				"location_action": "scene_current",
-				"location_node_path": source_path,
-				"target_action": "scene_current",
-				"target_node_path": target_path,
-			})
+			# e.g. "pressed -> _on_button_pressed()"
+			var details := "%s -> %s()" % [
+				String(state.get_connection_signal(connection_idx)),
+				String(state.get_connection_method(connection_idx)),
+			]
+			_add_unique_result(results, ReferenceResult.new(source_path, "Signal", details, target_path) \
+				.set_location_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", source_path) \
+				.set_target_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", target_path))
 
 		var source_node := _get_node_from_scene_root(scene_root, source_path)
 		var bind_values: Array = state.get_connection_binds(connection_idx)
@@ -492,8 +452,8 @@ func _scan_current_scene(scene_root: Node, target_nodes: Array[Node], include_ch
 	return results
 
 
-func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
-	var results: Array[Dictionary] = []
+func _scan_project_for_resource_path(target_path: String) -> Array[ReferenceResult]:
+	var results: Array[ReferenceResult] = []
 	var files: PackedStringArray = []
 	_collect_project_files("res://", files)
 
@@ -553,7 +513,7 @@ func _get_global_class_name(script_path: String) -> String:
 	return ""
 
 
-func _scan_text_file_for_class_name(results: Array[Dictionary], file_path: String, target_path: String, target_class_name: String, class_name_regex: RegEx) -> void:
+func _scan_text_file_for_class_name(results: Array[ReferenceResult], file_path: String, target_path: String, target_class_name: String, class_name_regex: RegEx) -> void:
 	var text := _read_small_text_file(file_path)
 	if text.is_empty():
 		return
@@ -563,19 +523,11 @@ func _scan_text_file_for_class_name(results: Array[Dictionary], file_path: Strin
 		return
 
 	var line_number := _get_line_number(text, regex_match.get_start())
-	_add_unique_result(results, {
-		"location": file_path,
-		"kind": "Class Name",
-		"details": "'%s' used at line %d" % [target_class_name, line_number],
-		"target": target_path,
-		"location_action": "file",
-		"location_file_path": file_path,
-		"target_action": "file",
-		"target_file_path": target_path,
-	})
+	var details := "'%s' used at line %d" % [target_class_name, line_number]
+	_add_unique_result(results, _new_file_result(file_path, "Class Name", details, target_path))
 
 
-func _scan_scene_file_for_resource_path(results: Array[Dictionary], scene_path: String, target_path: String) -> void:
+func _scan_scene_file_for_resource_path(results: Array[ReferenceResult], scene_path: String, target_path: String) -> void:
 	var scene := ResourceLoader.load(scene_path)
 	if scene == null or not (scene is PackedScene):
 		return
@@ -587,33 +539,16 @@ func _scan_scene_file_for_resource_path(results: Array[Dictionary], scene_path: 
 	# check inherited scene links
 	var base_state := state.get_base_scene_state()
 	if base_state != null and base_state.get_path() == target_path:
-		_add_unique_result(results, {
-			"location": scene_path,
-			"kind": "Inherited Scene",
-			"details": "Base scene reference",
-			"target": target_path,
-			"location_action": "scene_asset",
-			"location_scene_path": scene_path,
-			"target_action": "file",
-			"target_file_path": target_path,
-		})
+		_add_unique_result(results, ReferenceResult.new(scene_path, "Inherited Scene", "Base scene reference", target_path) \
+			.set_location_open(ReferenceResult.EOpenAction.SCENE_FILE, scene_path) \
+			.set_target_open(ReferenceResult.EOpenAction.FILE, target_path))
 
 	for node_idx in range(state.get_node_count()):
 		var node_path := _normalize_node_path_string(state.get_node_path(node_idx))
 
 		var instance_scene := state.get_node_instance(node_idx)
 		if instance_scene != null and instance_scene.resource_path == target_path:
-			_add_unique_result(results, {
-				"location": "%s :: %s" % [scene_path, node_path],
-				"kind": "Instanced Scene",
-				"details": "Node instance source scene",
-				"target": target_path,
-				"location_action": "scene_file",
-				"location_scene_path": scene_path,
-				"location_node_path": node_path,
-				"target_action": "file",
-				"target_file_path": target_path,
-			})
+			_add_unique_result(results, _new_scene_node_result(scene_path, node_path, "Instanced Scene", "Node instance source scene", target_path))
 
 		for prop_idx in range(state.get_node_property_count(node_idx)):
 			var property_name := String(state.get_node_property_name(node_idx, prop_idx))
@@ -621,61 +556,19 @@ func _scan_scene_file_for_resource_path(results: Array[Dictionary], scene_path: 
 				continue
 
 			var property_value: Variant = state.get_node_property_value(node_idx, prop_idx)
-			_scan_variant_for_resource_path(
-				results,
-				target_path,
-				property_value,
-				"%s :: %s" % [scene_path, node_path],
-				"Property",
-				property_name,
-				{
-					"location_action": "scene_file",
-					"location_scene_path": scene_path,
-					"location_node_path": node_path,
-					"target_action": "file",
-					"target_file_path": target_path,
-				},
-				{},
-				0,
-				scene_path
-			)
+			var template := _new_scene_node_result(scene_path, node_path, "Property", "", target_path)
+			_scan_variant_for_resource_path(results, target_path, property_value, template, property_name, {}, 0, scene_path)
 
 		var script_path := _extract_script_path_from_node_property(state, node_idx)
 		if not script_path.is_empty() and script_path == target_path:
-			_add_unique_result(results, {
-				"location": "%s :: %s" % [scene_path, node_path],
-				"kind": "Script",
-				"details": "Attached script",
-				"target": target_path,
-				"location_action": "scene_file",
-				"location_scene_path": scene_path,
-				"location_node_path": node_path,
-				"target_action": "file",
-				"target_file_path": target_path,
-			})
+			_add_unique_result(results, _new_scene_node_result(scene_path, node_path, "Script", "Attached script", target_path))
 
 	for connection_idx in range(state.get_connection_count()):
 		var bind_values: Array = state.get_connection_binds(connection_idx)
 		var source_path := _normalize_node_path_string(state.get_connection_source(connection_idx))
 		for bind_idx in range(bind_values.size()):
-			_scan_variant_for_resource_path(
-				results,
-				target_path,
-				bind_values[bind_idx],
-				"%s :: %s" % [scene_path, source_path],
-				"Signal Bind",
-				"bind[%d]" % bind_idx,
-				{
-					"location_action": "scene_file",
-					"location_scene_path": scene_path,
-					"location_node_path": source_path,
-					"target_action": "file",
-					"target_file_path": target_path,
-				},
-				{},
-				0,
-				scene_path
-			)
+			var template := _new_scene_node_result(scene_path, source_path, "Signal Bind", "", target_path)
+			_scan_variant_for_resource_path(results, target_path, bind_values[bind_idx], template, "bind[%d]" % bind_idx, {}, 0, scene_path)
 
 
 func _extract_script_path_from_node_property(state: SceneState, node_idx: int) -> String:
@@ -693,31 +586,16 @@ func _extract_script_path_from_node_property(state: SceneState, node_idx: int) -
 	return ""
 
 
-func _scan_resource_file_for_resource_path(results: Array[Dictionary], resource_path: String, target_path: String) -> void:
+func _scan_resource_file_for_resource_path(results: Array[ReferenceResult], resource_path: String, target_path: String) -> void:
 	var resource := ResourceLoader.load(resource_path)
 	if resource == null:
 		return
 
-	_scan_variant_for_resource_path(
-		results,
-		target_path,
-		resource,
-		resource_path,
-		"Resource",
-		"root",
-		{
-			"location_action": "file",
-			"location_file_path": resource_path,
-			"target_action": "file",
-			"target_file_path": target_path,
-		},
-		{},
-		0,
-		resource_path
-	)
+	var template := _new_file_result(resource_path, "Resource", "", target_path)
+	_scan_variant_for_resource_path(results, target_path, resource, template, "root", {}, 0, resource_path)
 
 
-func _scan_structured_text_reference_file(results: Array[Dictionary], file_path: String, target_path: String, uid_regex: RegEx) -> void:
+func _scan_structured_text_reference_file(results: Array[ReferenceResult], file_path: String, target_path: String, uid_regex: RegEx) -> void:
 	# skip simple text matches if we already found a more specific structured resource hit
 	if _file_already_has_resource_result(results, file_path, target_path):
 		return
@@ -737,19 +615,10 @@ func _scan_structured_text_reference_file(results: Array[Dictionary], file_path:
 	if text.find(target_path) == -1:
 		details += " (by UID)"
 
-	_add_unique_result(results, {
-		"location": file_path,
-		"kind": "Resource Reference",
-		"details": details,
-		"target": target_path,
-		"location_action": "file",
-		"location_file_path": file_path,
-		"target_action": "file",
-		"target_file_path": target_path,
-	})
+	_add_unique_result(results, _new_file_result(file_path, "Resource Reference", details, target_path))
 
 
-func _scan_text_file_for_target_path(results: Array[Dictionary], file_path: String, target_path: String, uid_regex: RegEx) -> void:
+func _scan_text_file_for_target_path(results: Array[ReferenceResult], file_path: String, target_path: String, uid_regex: RegEx) -> void:
 	var text := _read_small_text_file(file_path)
 	if text.is_empty():
 		return
@@ -759,20 +628,12 @@ func _scan_text_file_for_target_path(results: Array[Dictionary], file_path: Stri
 		return
 
 	var literal_kind := "Path" if text.find(target_path) != -1 else "UID"
-	_add_unique_result(results, {
-		"location": file_path,
-		"kind": "Text Match",
-		"details": "%s literal at line %d" % [literal_kind, line_number],
-		"target": target_path,
-		"location_action": "file",
-		"location_file_path": file_path,
-		"target_action": "file",
-		"target_file_path": target_path,
-	})
+	var details := "%s literal at line %d" % [literal_kind, line_number]
+	_add_unique_result(results, _new_file_result(file_path, "Text Match", details, target_path))
 
 
 func _scan_variant_for_scene_node_reference(
-	results: Array[Dictionary],
+	results: Array[ReferenceResult],
 	target_path_set: Dictionary,
 	scene_root: Node,
 	owner_node: Node,
@@ -791,16 +652,7 @@ func _scan_variant_for_scene_node_reference(
 		if node_value != null:
 			var relative := _normalize_node_path_string(scene_root.get_path_to(node_value))
 			if target_path_set.has(relative):
-				_add_unique_result(results, {
-					"location": source_node_path,
-					"kind": reference_kind,
-					"details": detail_path,
-					"target": relative,
-					"location_action": "scene_current",
-					"location_node_path": source_node_path,
-					"target_action": "scene_current",
-					"target_node_path": relative,
-				})
+				_add_unique_result(results, _new_current_scene_result(source_node_path, reference_kind, detail_path, relative))
 		return
 
 	if value is NodePath:
@@ -808,16 +660,7 @@ func _scan_variant_for_scene_node_reference(
 		if resolved != null:
 			var resolved_relative := _normalize_node_path_string(scene_root.get_path_to(resolved))
 			if target_path_set.has(resolved_relative):
-				_add_unique_result(results, {
-					"location": source_node_path,
-					"kind": reference_kind,
-					"details": detail_path,
-					"target": resolved_relative,
-					"location_action": "scene_current",
-					"location_node_path": source_node_path,
-					"target_action": "scene_current",
-					"target_node_path": resolved_relative,
-				})
+				_add_unique_result(results, _new_current_scene_result(source_node_path, reference_kind, detail_path, resolved_relative))
 		return
 
 	if value is Resource:
@@ -878,7 +721,7 @@ func _scan_variant_for_scene_node_reference(
 
 
 func _scan_object_storage_properties_for_scene_reference(
-	results: Array[Dictionary],
+	results: Array[ReferenceResult],
 	target_path_set: Dictionary,
 	scene_root: Node,
 	owner_node: Node,
@@ -913,14 +756,15 @@ func _scan_object_storage_properties_for_scene_reference(
 		)
 
 
+## Look for [param target_path] inside [param value], and inside every resource, array and dictionary it contains. [br]
+## [param template]: result with location, kind and double click actions already set. Every found reference is a copy of it,
+## with [param detail_path] as details (e.g. "material.next_pass")
 func _scan_variant_for_resource_path(
-	results: Array[Dictionary],
+	results: Array[ReferenceResult],
 	target_path: String,
 	value: Variant,
-	location: String,
-	kind: String,
+	template: ReferenceResult,
 	detail_path: String,
-	action_data: Dictionary,
 	visited: Dictionary,
 	depth: int,
 	owner_file_path: String,
@@ -934,26 +778,13 @@ func _scan_variant_for_resource_path(
 			return
 
 		if resource.resource_path == target_path:
-			var result := action_data.duplicate(true)
-			result.merge({
-				"location": location,
-				"kind": kind,
-				"details": detail_path,
-				"target": target_path,
-			}, true)
+			var result := template.copy()
+			result.details = detail_path
 			_add_unique_result(results, result)
 
 		# mesh surface materials are not always reached through generic property traversal
 		if resource is Mesh:
-			_scan_mesh_surface_materials_for_resource_path(
-				results,
-				target_path,
-				resource as Mesh,
-				location,
-				kind,
-				detail_path,
-				action_data
-			)
+			_scan_mesh_surface_materials_for_resource_path(results, target_path, resource as Mesh, template, detail_path)
 
 		if _should_skip_resource_recursion(resource, owner_file_path):
 			return
@@ -972,63 +803,28 @@ func _scan_variant_for_resource_path(
 			if property_name.is_empty():
 				continue
 
+			# e.g. "material.next_pass"
 			var property_value: Variant = resource.get(property_name)
-			_scan_variant_for_resource_path(
-				results,
-				target_path,
-				property_value,
-				location,
-				kind,
-				"%s.%s" % [detail_path, property_name],
-				action_data,
-				visited,
-				depth + 1,
-				owner_file_path
-			)
+			var property_detail := "%s.%s" % [detail_path, property_name]
+			_scan_variant_for_resource_path(results, target_path, property_value, template, property_detail, visited, depth + 1, owner_file_path)
 		return
 
 	match typeof(value):
 		TYPE_ARRAY:
+			# e.g. "materials[2]"
 			for index in range(value.size()):
-				_scan_variant_for_resource_path(
-					results,
-					target_path,
-					value[index],
-					location,
-					kind,
-					"%s[%d]" % [detail_path, index],
-					action_data,
-					visited,
-					depth + 1,
-					owner_file_path
-				)
+				var index_detail := "%s[%d]" % [detail_path, index]
+				_scan_variant_for_resource_path(results, target_path, value[index], template, index_detail, visited, depth + 1, owner_file_path)
 		TYPE_DICTIONARY:
+			# e.g. "sounds[jump]"
 			for key in value.keys():
-				_scan_variant_for_resource_path(
-					results,
-					target_path,
-					value[key],
-					location,
-					kind,
-					"%s[%s]" % [detail_path, String(key)],
-					action_data,
-					visited,
-					depth + 1,
-					owner_file_path
-				)
+				var key_detail := "%s[%s]" % [detail_path, String(key)]
+				_scan_variant_for_resource_path(results, target_path, value[key], template, key_detail, visited, depth + 1, owner_file_path)
 		_:
 			pass
 
 
-func _scan_mesh_surface_materials_for_resource_path(
-	results: Array[Dictionary],
-	target_path: String,
-	mesh: Mesh,
-	location: String,
-	kind: String,
-	detail_path: String,
-	action_data: Dictionary,
-) -> void:
+func _scan_mesh_surface_materials_for_resource_path(results: Array[ReferenceResult], target_path: String, mesh: Mesh, template: ReferenceResult, detail_path: String) -> void:
 	for surface_index in range(mesh.get_surface_count()):
 		var material := mesh.surface_get_material(surface_index)
 		if material == null:
@@ -1036,13 +832,9 @@ func _scan_mesh_surface_materials_for_resource_path(
 		if material.resource_path != target_path:
 			continue
 
-		var result := action_data.duplicate(true)
-		result.merge({
-			"location": location,
-			"kind": kind,
-			"details": "%s.surface_material[%d]" % [detail_path, surface_index],
-			"target": target_path,
-		}, true)
+		# e.g. "mesh.surface_material[0]"
+		var result := template.copy()
+		result.details = "%s.surface_material[%d]" % [detail_path, surface_index]
 		_add_unique_result(results, result)
 
 
@@ -1170,13 +962,13 @@ func _read_small_text_file(file_path: String) -> String:
 	# return text
 
 
-func _file_already_has_resource_result(results: Array[Dictionary], file_path: String, target_path: String) -> bool:
-	for result in results:
-		if String(result.get("target", "")) != target_path:
+## True if a result for [param target_path] was already found inside this file (or inside one of its nodes, "file :: node")
+func _file_already_has_resource_result(results: Array[ReferenceResult], file_path: String, target_path: String) -> bool:
+	for result: ReferenceResult in results:
+		if result.target != target_path:
 			continue
 
-		var location := String(result.get("location", ""))
-		if location == file_path or location.begins_with("%s :: " % file_path):
+		if result.location == file_path or result.location.begins_with("%s :: " % file_path):
 			return true
 
 	return false
@@ -1209,25 +1001,42 @@ func _find_first_line_number(text: String, needle: String) -> int:
 	return 1
 
 
-func _add_unique_result(results: Array[Dictionary], result: Dictionary) -> void:
-	var key := "%s|%s|%s|%s" % [
-		String(result.get("location", "")),
-		String(result.get("kind", "")),
-		String(result.get("details", "")),
-		String(result.get("target", "")),
-	]
-
-	for existing in results:
-		var existing_key := "%s|%s|%s|%s" % [
-			String(existing.get("location", "")),
-			String(existing.get("kind", "")),
-			String(existing.get("details", "")),
-			String(existing.get("target", "")),
-		]
-		if existing_key == key:
+## Add the result, only if there isn't already one with the same text in every column
+func _add_unique_result(results: Array[ReferenceResult], result: ReferenceResult) -> void:
+	var line := result.to_line()
+	for existing: ReferenceResult in results:
+		if existing.to_line() == line:
 			return
 
 	results.append(result)
+
+
+#region new results
+
+
+## Result found in a file, that opens that file on double click (and the referenced file from Target column)
+func _new_file_result(file_path: String, kind: String, details: String, target_path: String) -> ReferenceResult:
+	return ReferenceResult.new(file_path, kind, details, target_path) \
+		.set_location_open(ReferenceResult.EOpenAction.FILE, file_path) \
+		.set_target_open(ReferenceResult.EOpenAction.FILE, target_path)
+
+
+## Result found in a node of a saved scene (location "scene :: node"), that opens the scene and selects the node on double click
+func _new_scene_node_result(scene_path: String, node_path: String, kind: String, details: String, target_path: String) -> ReferenceResult:
+	var location := "%s :: %s" % [scene_path, node_path]
+	return ReferenceResult.new(location, kind, details, target_path) \
+		.set_location_open(ReferenceResult.EOpenAction.SCENE_NODE, scene_path, node_path) \
+		.set_target_open(ReferenceResult.EOpenAction.FILE, target_path)
+
+
+## Result found in the scene open in editor: a node that references another node of the same scene
+func _new_current_scene_result(source_node_path: String, kind: String, details: String, target_node_path: String) -> ReferenceResult:
+	return ReferenceResult.new(source_node_path, kind, details, target_node_path) \
+		.set_location_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", source_node_path) \
+		.set_target_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", target_node_path)
+
+
+#endregion
 
 
 func _normalize_node_path_string(path_value: Variant) -> String:
@@ -1243,21 +1052,3 @@ func _get_node_from_scene_root(scene_root: Node, node_path: String) -> Node:
 	if node_path.is_empty() or node_path == ".":
 		return scene_root
 	return scene_root.get_node_or_null(NodePath(node_path))
-
-
-func _format_result_text(result: Dictionary) -> String:
-	return "Location: %s\nKind: %s\nDetails: %s\nTarget: %s" % [
-		String(result.get("location", "")),
-		String(result.get("kind", "")),
-		String(result.get("details", "")),
-		String(result.get("target", "")),
-	]
-
-
-func _format_result_line(result: Dictionary) -> String:
-	return "%s | %s | %s | %s" % [
-		String(result.get("location", "")),
-		String(result.get("kind", "")),
-		String(result.get("details", "")),
-		String(result.get("target", "")),
-	]
