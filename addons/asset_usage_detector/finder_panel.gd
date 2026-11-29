@@ -485,6 +485,13 @@ func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
 	var files: PackedStringArray = []
 	_collect_project_files("res://", files)
 
+	# scripts with a class_name are usually used by name (extends X, X.new(), as X...), not by path.
+	# \b = whole word, so e.g. "Player" is not found inside "PlayerController"
+	var target_class_name := _get_global_class_name(target_path)
+	var class_name_regex: RegEx = null
+	if not target_class_name.is_empty():
+		class_name_regex = RegEx.create_from_string("\\b%s\\b" % target_class_name)
+
 	for file_path in files:
 		var extension := file_path.get_extension().to_lower()
 		if file_path == target_path:
@@ -500,7 +507,43 @@ func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
 		elif TEXT_SEARCH_EXTENSIONS.has(extension):
 			_scan_text_file_for_target_path(results, file_path, target_path)
 
+		# class_name is used only inside gdscript files
+		if class_name_regex != null and extension == "gd":
+			_scan_text_file_for_class_name(results, file_path, target_path, target_class_name, class_name_regex)
+
 	return results
+
+
+## Returns the class_name of a script, or empty if the file isn't a script with class_name.
+## Read from the project class list, so the script doesn't need to be loaded
+func _get_global_class_name(script_path: String) -> String:
+	for class_info: Dictionary in ProjectSettings.get_global_class_list():
+		if class_info.path == script_path:
+			return String(class_info.class)
+	return ""
+
+
+func _scan_text_file_for_class_name(results: Array[Dictionary], file_path: String, target_path: String, target_class_name: String, class_name_regex: RegEx) -> void:
+	var text := _read_small_text_file(file_path)
+	if text.is_empty():
+		return
+
+	var regex_match := class_name_regex.search(text)
+	if regex_match == null:
+		return
+
+	# line number = count of new lines before the first match
+	var line_number := text.substr(0, regex_match.get_start()).count("\n") + 1
+	_add_unique_result(results, {
+		"location": file_path,
+		"kind": "Class Name",
+		"details": "'%s' used at line %d" % [target_class_name, line_number],
+		"target": target_path,
+		"location_action": "file",
+		"location_file_path": file_path,
+		"target_action": "file",
+		"target_file_path": target_path,
+	})
 
 
 func _scan_scene_file_for_resource_path(results: Array[Dictionary], scene_path: String, target_path: String) -> void:
