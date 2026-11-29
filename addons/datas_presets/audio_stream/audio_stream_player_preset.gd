@@ -36,22 +36,22 @@ enum EType { AudioStreamPlayer, AudioStreamPlayer3D, AudioStreamPlayer2D }
             emit_changed()
 
 
-func apply_values(node: Object) -> bool:
-    var applied: bool
+# func apply_values(node: Object) -> bool:
+#     var applied: bool
 
-    if  &"stream" in node:
-        node.stream = stream
-        applied = true
+#     if  &"stream" in node:
+#         node.stream = stream
+#         applied = true
         
-    if  &"volume_db" in node:
-        node.volume_db = volume_db
-        applied = true
+#     if  &"volume_db" in node:
+#         node.volume_db = volume_db
+#         applied = true
         
-    if  &"bus" in node:
-        node.bus = bus
-        applied = true
+#     if  &"bus" in node:
+#         node.bus = bus
+#         applied = true
 
-    return applied
+#     return applied
 
 
 #region custom properties inspector

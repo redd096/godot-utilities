@@ -30,18 +30,18 @@ extends BaseDataPreset
             emit_changed()
 
 
-func apply_values(node: Object) -> bool:
-    var applied: bool
+# func apply_values(node: Object) -> bool:
+#     var applied: bool
 
-    if  &"theme" in node:
-        node.theme = theme
-        applied = true
+#     if  &"theme" in node:
+#         node.theme = theme
+#         applied = true
 
-    if  &"theme_type_variation" in node:
-        node.theme_type_variation = theme_type_variation
-        applied = true
+#     if  &"theme_type_variation" in node:
+#         node.theme_type_variation = theme_type_variation
+#         applied = true
 
-    return applied
+#     return applied
 
 
 #region custom properties inspector

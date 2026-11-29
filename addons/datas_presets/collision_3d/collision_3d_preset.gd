@@ -18,15 +18,15 @@ extends BaseDataPreset
             emit_changed()
 
 
-func apply_values(node: Object) -> bool:
-    var applied: bool
+# func apply_values(node: Object) -> bool:
+#     var applied: bool
 
-    if  &"collision_layer" in node:
-        node.collision_layer = collision_layer
-        applied = true
+#     if  &"collision_layer" in node:
+#         node.collision_layer = collision_layer
+#         applied = true
 
-    if &"collision_mask" in node:
-        node.collision_mask = collision_mask
-        applied = true
+#     if &"collision_mask" in node:
+#         node.collision_mask = collision_mask
+#         applied = true
 
-    return applied
+#     return applied

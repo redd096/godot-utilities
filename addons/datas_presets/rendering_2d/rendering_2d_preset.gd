@@ -18,15 +18,15 @@ extends BaseDataPreset
             emit_changed()
 
 
-func apply_values(node: Object) -> bool:
-    var applied: bool
+# func apply_values(node: Object) -> bool:
+#     var applied: bool
     
-    if &"light_mask" in node:
-        node.light_mask = light_mask
-        applied = true
+#     if &"light_mask" in node:
+#         node.light_mask = light_mask
+#         applied = true
 
-    if  &"visibility_layer" in node:
-        node.visibility_layer = visibility_layer
-        applied = true
+#     if  &"visibility_layer" in node:
+#         node.visibility_layer = visibility_layer
+#         applied = true
 
-    return applied
+#     return applied

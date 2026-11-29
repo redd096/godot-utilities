@@ -11,11 +11,11 @@ extends BaseDataPreset
             emit_changed()
 
 
-func apply_values(node: Object) -> bool:
-    var applied: bool
+# func apply_values(node: Object) -> bool:
+#     var applied: bool
 
-    if  &"layer" in node:
-        node.layer = layer
-        applied = true
+#     if  &"layer" in node:
+#         node.layer = layer
+#         applied = true
 
-    return applied
+#     return applied

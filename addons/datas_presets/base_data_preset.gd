@@ -27,11 +27,20 @@ extends Resource
             description = new_value
             emit_changed()
 
+# ## Apply values to node. [br]
+# ## Return true if some variable is changed after apply
+# @abstract
+# func apply_values(node: Object) -> bool
 
 ## Apply values to node. [br]
-## Return true if some variable is changed after apply
-@abstract
-func apply_values(node: Object) -> bool
+## Return true if some variable is changed after apply. [br]
+## By default: copy every property returned by [method get_applied_properties] from the preset to the node
+func apply_values(node: Object) -> bool:
+    var properties: Array[StringName] = get_applied_properties(node)
+    for property: StringName in properties:
+        node.set(property, get(property))
+
+    return not properties.is_empty()
 
 
 ## Returns the node properties changed by [method apply_values]. Used to undo them in editor. [br]
