@@ -2,7 +2,7 @@
 extends VBoxContainer
 
 ## Ignore files inside folders with .gdignore
-const IGNORE_FOLDERS_WITH_GDIGNORE: bool = false
+const IGNORE_FOLDERS_WITH_GDIGNORE: bool = true
 
 # file types scanned when searching the whole project
 const PROJECT_SCAN_SCENE_EXTENSIONS := {
