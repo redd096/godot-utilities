@@ -75,7 +75,7 @@ func start_scene_search(selected_nodes: Array, include_children: bool) -> void:
 		_set_status("No node selected.")
 		return
 
-	var scene_root: Node = _plugin.get_editor_interface().get_edited_scene_root()
+	var scene_root: Node = EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		_set_status("No scene is currently open.")
 		return
@@ -325,7 +325,7 @@ func _on_rescan_pressed() -> void:
 
 
 func _rescan_scene_request() -> void:
-	var scene_root: Node = _plugin.get_editor_interface().get_edited_scene_root()
+	var scene_root: Node = EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		_set_status("No scene is currently open.")
 		return

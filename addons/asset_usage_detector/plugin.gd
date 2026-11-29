@@ -105,7 +105,7 @@ func _on_filesystem_context_find(paths: PackedStringArray) -> void:
 
 func focus_current_scene_node(node_path: String) -> void:
 	# focus a node in the currently edited scene
-	var scene_root: Node = get_editor_interface().get_edited_scene_root()
+	var scene_root: Node = EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return
 
@@ -113,10 +113,10 @@ func focus_current_scene_node(node_path: String) -> void:
 	if node == null:
 		return
 
-	var selection := get_editor_interface().get_selection()
+	var selection := EditorInterface.get_selection()
 	selection.clear()
 	selection.add_node(node)
-	get_editor_interface().edit_node(node)
+	EditorInterface.edit_node(node)
 
 
 func focus_scene_node(scene_path: String, node_path: String) -> void:
@@ -125,7 +125,7 @@ func focus_scene_node(scene_path: String, node_path: String) -> void:
 		focus_current_scene_node(node_path)
 		return
 
-	get_editor_interface().open_scene_from_path(scene_path)
+	EditorInterface.open_scene_from_path(scene_path)
 	call_deferred("_focus_scene_node_deferred", scene_path, node_path, 0)
 
 
@@ -133,42 +133,42 @@ func focus_scene_file(scene_path: String) -> void:
 	if scene_path.is_empty():
 		return
 
-	get_editor_interface().select_file(scene_path)
+	EditorInterface.select_file(scene_path)
 
 
 func _focus_scene_node_deferred(scene_path: String, node_path: String, attempt: int) -> void:
 	# wait a few frames until Godot has the scene fully opened
-	var roots: Array[Node] = get_editor_interface().get_open_scene_roots()
+	var roots: Array[Node] = EditorInterface.get_open_scene_roots()
 	for root in roots:
 		if root != null and root.scene_file_path == scene_path:
 			var node: Node = _get_node_from_relative_path(root, node_path)
 			if node == null:
-				get_editor_interface().select_file(scene_path)
+				EditorInterface.select_file(scene_path)
 				return
 
-			var selection := get_editor_interface().get_selection()
+			var selection := EditorInterface.get_selection()
 			selection.clear()
 			selection.add_node(node)
-			get_editor_interface().edit_node(node)
+			EditorInterface.edit_node(node)
 			return
 
 	if attempt < 8:
 		call_deferred("_focus_scene_node_deferred", scene_path, node_path, attempt + 1)
 	else:
 		# fallback to the file if the node could not be resolved
-		get_editor_interface().select_file(scene_path)
+		EditorInterface.select_file(scene_path)
 
 
 func focus_file(path: String) -> void:
 	if path.is_empty():
 		return
 
-	get_editor_interface().select_file(path)
+	EditorInterface.select_file(path)
 
 	# open the resource too when possible so the user jumps directly to it
 	var resource: Resource = ResourceLoader.load(path)
 	if resource != null:
-		get_editor_interface().edit_resource(resource)
+		EditorInterface.edit_resource(resource)
 
 
 func _get_node_from_relative_path(root: Node, node_path: String) -> Node:
