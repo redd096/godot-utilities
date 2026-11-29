@@ -105,16 +105,20 @@ func start_project_search(paths: PackedStringArray) -> void:
 		_set_status("No file selected.")
 		return
 
-	var target_path := String(paths[0])
 	_last_request = {
 		"mode": "project",
-		"target_path": target_path,
+		"target_paths": paths,
 	}
 
-	_title_label.text = "Project References — %s" % target_path
+	# show the path if only one file is selected, else how many files
+	var pretty_target := String(paths[0]) if paths.size() == 1 else "%d files" % paths.size()
+	_title_label.text = "Project References — %s" % pretty_target
 	_set_status("Scanning project...")
 
-	var results: Array[Dictionary] = _scan_project_for_resource_path(target_path)
+	# search every selected file, and show all results together (the Target column says which file is referenced)
+	var results: Array[Dictionary] = []
+	for target_path in paths:
+		results.append_array(_scan_project_for_resource_path(String(target_path)))
 	_show_results(results)
 
 
@@ -314,7 +318,7 @@ func _on_rescan_pressed() -> void:
 	if mode == "scene":
 		_rescan_scene_request()
 	elif mode == "project":
-		start_project_search(PackedStringArray([String(_last_request.get("target_path", ""))]))
+		start_project_search(_last_request.get("target_paths", PackedStringArray()))
 
 
 func _rescan_scene_request() -> void:
