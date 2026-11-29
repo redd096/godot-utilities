@@ -21,7 +21,7 @@ enum EType { AudioStreamPlayer, AudioStreamPlayer3D, AudioStreamPlayer2D }
             emit_changed()
 
 ## See [member AudioStreamPlayer.volume_db]
-@export var volume_db: float = 1.0:
+@export var volume_db: float = 0.0:
     set(new_value):
         if volume_db != new_value:
             volume_db = new_value

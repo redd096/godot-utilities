@@ -9,8 +9,8 @@ extends VBoxContainer
 var target: Object
 ## selected database for this object
 var database: BaseDataPresetsDatabase
-## list of presets from database, sorted by name
-var sorted_presets: Array[BaseDataPreset] = []
+## list of presets from database, in the same order of the database (shown in the dropdown)
+var dropdown_presets: Array[BaseDataPreset] = []
 
 ## ui picker to select database
 var database_editor: EditorProperty
@@ -171,12 +171,12 @@ func _on_preset_selected(index: int) -> void:
 	if _syncing_ui or not is_instance_valid(target) or database == null:
 		return
 	
-	# index 0 is None Preset, not present in sorted_presets
+	# index 0 is None Preset, not present in dropdown_presets
 	index = index - 1
 	
 	# set preset metas, apply its values and show description in ui (undoable)
-	if index >= 0 and index < sorted_presets.size():
-		var preset: BaseDataPreset = sorted_presets[index]
+	if index >= 0 and index < dropdown_presets.size():
+		var preset: BaseDataPreset = dropdown_presets[index]
 		DataPresetsEditorAPI.apply_preset_with_undo(target, database, preset)
 		_show_description(preset)
 	# if wrong preset, clear presets meta and hide description (undoable)
@@ -223,7 +223,7 @@ func _refresh_dropdown() -> void:
 	# first item in dropdown "No Preset"
 	preset_dropdown.clear()
 	preset_dropdown.add_item("Select a preset...")
-	sorted_presets.clear()
+	dropdown_presets.clear()
 
 	if database == null:
 		preset_dropdown.disabled = true
@@ -232,20 +232,20 @@ func _refresh_dropdown() -> void:
 	# then copy database presets
 	for preset: BaseDataPreset in database.presets:
 		if preset != null:
-			sorted_presets.append(preset)
+			dropdown_presets.append(preset)
 
-	# # and sort by name
-	# sorted_presets.sort_custom(func(a: BaseDataPreset, b: BaseDataPreset) -> bool:
+	# # and sort by name (disabled: keep the order decided by the user in the database)
+	# dropdown_presets.sort_custom(func(a: BaseDataPreset, b: BaseDataPreset) -> bool:
 	# 	return a.name.to_lower() < b.name.to_lower()
 	# )
 
 	# add every preset to the dropdown (if no name, show "Unnamed Preset")
-	for preset: BaseDataPreset in sorted_presets:
+	for preset: BaseDataPreset in dropdown_presets:
 		var label: String = preset.name if not preset.name.strip_edges().is_empty() else "<Unnamed Preset>"
 		preset_dropdown.add_item(label)
 
 	# enable dropdown only if there are available presets
-	preset_dropdown.disabled = sorted_presets.is_empty()
+	preset_dropdown.disabled = dropdown_presets.is_empty()
 
 
 func _find_dropdown_index_by_id(id: String) -> int:
@@ -253,8 +253,8 @@ func _find_dropdown_index_by_id(id: String) -> int:
 		return -1
 
 	# find index in presets by id
-	for i: int in range(sorted_presets.size()):
-		if sorted_presets[i].id == id:
+	for i: int in range(dropdown_presets.size()):
+		if dropdown_presets[i].id == id:
 			return i + 1
 
 	return -1
