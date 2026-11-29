@@ -10,6 +10,7 @@ enum EType { AudioStreamPlayer, AudioStreamPlayer3D, AudioStreamPlayer2D }
     set(new_value):
         if type != new_value:
             type = new_value
+            volume_db = minf(volume_db, _get_max_volume_db())   # update also volume_db, because max_volume depends on type
             notify_property_list_changed()  # call _validate_property function
             emit_changed()
 
@@ -56,14 +57,13 @@ func apply_values(node: Object) -> bool:
 #region custom properties inspector
 
 
-func _validate_property(property: Dictionary) -> void:    
+## This function is called often (inspector redraw, save, duplicate, notify_property_list_changed). [br]
+## This should change only property hints, never values
+func _validate_property(property: Dictionary) -> void:
     # property "volume_db" show range from -80 to "80 if 3D, else 24" like it works in godot inspector
     if property.name == &"volume_db":
-        var max_volume_db: float = 80.0 if type == EType.AudioStreamPlayer3D else 24.0
-        volume_db = minf(volume_db, max_volume_db)  # update also variable value, not only inspector ui
-
         property.hint = PROPERTY_HINT_RANGE
-        property.hint_string = "-80.0, %s, 0.001, suffix:dB" % max_volume_db
+        property.hint_string = "-80.0, %s, 0.001, suffix:dB" % _get_max_volume_db()
 
     # property "bus", show dropdown of every Audio Bus in godot
     elif property.name == &"bus":
@@ -73,6 +73,11 @@ func _validate_property(property: Dictionary) -> void:
             
         property.hint = PROPERTY_HINT_ENUM
         property.hint_string = ",".join(audio_buses)
+
+
+## Max volume shown in godot inspector: 80 dB for AudioStreamPlayer3D, else 24 dB
+func _get_max_volume_db() -> float:
+    return 80.0 if type == EType.AudioStreamPlayer3D else 24.0
 
 
 #endregion
