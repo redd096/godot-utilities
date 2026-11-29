@@ -22,6 +22,11 @@ const TEXT_SEARCH_EXTENSIONS := {
 	"json": true,
 	"txt": true,
 }
+# scenes and resources saved as text: read before loading them, to skip the ones that don't reference the target
+const TEXT_RESOURCE_EXTENSIONS := {
+	"tscn": true,
+	"tres": true,
+}
 const STRUCTURED_TEXT_REFERENCE_EXTENSIONS := {
 	"tscn": true,
 	"scn": true,
@@ -504,6 +509,16 @@ func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
 		var extension := file_path.get_extension().to_lower()
 		if file_path == target_path:
 			continue
+
+		# text scenes and resources: read the text first, and load them only if they contain the target path or uid.
+		# Loading every file is slow and runs @tool scripts, and a text file references another file
+		# only through its path or uid (in [ext_resource] lines).
+		# Binary files (.scn, .res...) can't be read as text, so they are always loaded
+		if TEXT_RESOURCE_EXTENSIONS.has(extension):
+			var text := _read_small_text_file(file_path)
+			# empty text = file too big or unreadable: don't skip it, and load it like before
+			if not text.is_empty() and _find_path_or_uid_line(text, target_path, uid_regex) == -1:
+				continue
 
 		if PROJECT_SCAN_SCENE_EXTENSIONS.has(extension):
 			_scan_scene_file_for_resource_path(results, file_path, target_path)
