@@ -5,6 +5,7 @@ extends Resource
 ## A collection of presets. Create as many database resources as needed
 
 
+## Return the database (self) StringName (e.g. &"Collision3DPresetsDatabase" for Collision3DPresetsDatabase)
 @abstract
 func get_database_type() -> StringName
 

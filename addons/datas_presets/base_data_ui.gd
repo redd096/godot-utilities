@@ -38,6 +38,7 @@ func set_target(object: Object) -> void:
 	_sync_from_target()
 	
 
+## Return the database StringName (e.g. &"Collision3DPresetsDatabase" for Collision3DUI)
 @abstract
 func _get_database_type() -> StringName
 
