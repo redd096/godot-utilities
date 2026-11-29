@@ -13,8 +13,9 @@ func _ready() -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	# when a new node is added to the tree, apply presets to it and its childs
-	_apply_preset_recursively(node)
+	# when a new node is added to the tree, apply presets to it.
+	# No recursion, because node_added is already emitted for every child of the added node
+	DataPresetsAPI.apply_node_preset(node)
 
 
 func _apply_preset_recursively(node: Node) -> void:
