@@ -76,6 +76,16 @@ func set_target_open(action: EOpenAction, path: String = "", node_path: String =
 	return self
 
 
+## Add [param result] to [param results], only if there isn't already one with the same text in every column
+static func add_unique(results: Array[ReferenceResult], result: ReferenceResult) -> void:
+	var line := result.to_line()
+	for existing: ReferenceResult in results:
+		if existing.to_line() == line:
+			return
+
+	results.append(result)
+
+
 ## Returns a copy of this result. [br]
 ## Used when the same location and double click actions are shared by more results (e.g. every property of a node)
 func copy() -> ReferenceResult:

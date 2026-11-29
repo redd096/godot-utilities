@@ -92,14 +92,14 @@ func start_scene_search(selected_nodes: Array, include_children: bool) -> void:
 	_last_request = {
 		"mode": "scene",
 		"include_children": include_children,
-		"target_paths": _collect_scene_target_paths(scene_root, target_nodes, include_children),
+		"target_paths": SceneReferencesFinder.get_target_paths(scene_root, target_nodes, include_children),
 	}
 
 	var pretty_target: String = _build_scene_target_label(target_nodes, include_children)
 	_title_label.text = "Current Scene References — %s" % pretty_target
 	_set_status("Scanning current scene...")
 
-	var results: Array[ReferenceResult] = _scan_current_scene(scene_root, target_nodes, include_children)
+	var results: Array[ReferenceResult] = SceneReferencesFinder.find_references(scene_root, target_nodes, include_children)
 	_show_results(results)
 
 
@@ -305,7 +305,7 @@ func _rescan_scene_request() -> void:
 	var target_nodes: Array[Node] = []
 
 	for target_path in target_paths:
-		var node := _get_node_from_scene_root(scene_root, String(target_path))
+		var node := SceneReferencesFinder.get_node_from_path(scene_root, String(target_path))
 		if node != null:
 			target_nodes.append(node)
 
@@ -384,74 +384,6 @@ func _on_cell_popup_id_pressed(id: int) -> void:
 		_set_status("Row copied.")
 
 
-func _scan_current_scene(scene_root: Node, target_nodes: Array[Node], include_children: bool) -> Array[ReferenceResult]:
-	var results: Array[ReferenceResult] = []
-	var target_path_set := _build_target_path_set(scene_root, target_nodes, include_children)
-
-	# pack the open scene so we can inspect stored node data and connections
-	var packed := PackedScene.new()
-	var pack_error := packed.pack(scene_root)
-	if pack_error != OK:
-		_set_status("Failed to pack the open scene. Error code: %d" % pack_error)
-		return results
-
-	var state := packed.get_state()
-	if state == null:
-		return results
-
-	for node_idx in range(state.get_node_count()):
-		var node_path := _normalize_node_path_string(state.get_node_path(node_idx))
-		var owner_node := _get_node_from_scene_root(scene_root, node_path)
-
-		for prop_idx in range(state.get_node_property_count(node_idx)):
-			var property_name := String(state.get_node_property_name(node_idx, prop_idx))
-			var property_value: Variant = state.get_node_property_value(node_idx, prop_idx)
-			_scan_variant_for_scene_node_reference(
-				results,
-				target_path_set,
-				scene_root,
-				owner_node,
-				property_value,
-				node_path,
-				"Property",
-				property_name,
-				{},
-				0
-			)
-
-	for connection_idx in range(state.get_connection_count()):
-		var source_path := _normalize_node_path_string(state.get_connection_source(connection_idx))
-		var target_path := _normalize_node_path_string(state.get_connection_target(connection_idx))
-
-		if target_path_set.has(target_path):
-			# e.g. "pressed -> _on_button_pressed()"
-			var details := "%s -> %s()" % [
-				String(state.get_connection_signal(connection_idx)),
-				String(state.get_connection_method(connection_idx)),
-			]
-			_add_unique_result(results, ReferenceResult.new(source_path, "Signal", details, target_path) \
-				.set_location_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", source_path) \
-				.set_target_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", target_path))
-
-		var source_node := _get_node_from_scene_root(scene_root, source_path)
-		var bind_values: Array = state.get_connection_binds(connection_idx)
-		for bind_idx in range(bind_values.size()):
-			_scan_variant_for_scene_node_reference(
-				results,
-				target_path_set,
-				scene_root,
-				source_node,
-				bind_values[bind_idx],
-				source_path,
-				"Signal Bind",
-				"bind[%d]" % bind_idx,
-				{},
-				0
-			)
-
-	return results
-
-
 func _scan_project_for_resource_path(target_path: String) -> Array[ReferenceResult]:
 	var results: Array[ReferenceResult] = []
 	var files: PackedStringArray = []
@@ -524,7 +456,7 @@ func _scan_text_file_for_class_name(results: Array[ReferenceResult], file_path: 
 
 	var line_number := _get_line_number(text, regex_match.get_start())
 	var details := "'%s' used at line %d" % [target_class_name, line_number]
-	_add_unique_result(results, _new_file_result(file_path, "Class Name", details, target_path))
+	ReferenceResult.add_unique(results,_new_file_result(file_path, "Class Name", details, target_path))
 
 
 func _scan_scene_file_for_resource_path(results: Array[ReferenceResult], scene_path: String, target_path: String) -> void:
@@ -539,16 +471,16 @@ func _scan_scene_file_for_resource_path(results: Array[ReferenceResult], scene_p
 	# check inherited scene links
 	var base_state := state.get_base_scene_state()
 	if base_state != null and base_state.get_path() == target_path:
-		_add_unique_result(results, ReferenceResult.new(scene_path, "Inherited Scene", "Base scene reference", target_path) \
+		ReferenceResult.add_unique(results,ReferenceResult.new(scene_path, "Inherited Scene", "Base scene reference", target_path) \
 			.set_location_open(ReferenceResult.EOpenAction.SCENE_FILE, scene_path) \
 			.set_target_open(ReferenceResult.EOpenAction.FILE, target_path))
 
 	for node_idx in range(state.get_node_count()):
-		var node_path := _normalize_node_path_string(state.get_node_path(node_idx))
+		var node_path := SceneReferencesFinder.node_path_to_string(state.get_node_path(node_idx))
 
 		var instance_scene := state.get_node_instance(node_idx)
 		if instance_scene != null and instance_scene.resource_path == target_path:
-			_add_unique_result(results, _new_scene_node_result(scene_path, node_path, "Instanced Scene", "Node instance source scene", target_path))
+			ReferenceResult.add_unique(results,_new_scene_node_result(scene_path, node_path, "Instanced Scene", "Node instance source scene", target_path))
 
 		for prop_idx in range(state.get_node_property_count(node_idx)):
 			var property_name := String(state.get_node_property_name(node_idx, prop_idx))
@@ -561,11 +493,11 @@ func _scan_scene_file_for_resource_path(results: Array[ReferenceResult], scene_p
 
 		var script_path := _extract_script_path_from_node_property(state, node_idx)
 		if not script_path.is_empty() and script_path == target_path:
-			_add_unique_result(results, _new_scene_node_result(scene_path, node_path, "Script", "Attached script", target_path))
+			ReferenceResult.add_unique(results,_new_scene_node_result(scene_path, node_path, "Script", "Attached script", target_path))
 
 	for connection_idx in range(state.get_connection_count()):
 		var bind_values: Array = state.get_connection_binds(connection_idx)
-		var source_path := _normalize_node_path_string(state.get_connection_source(connection_idx))
+		var source_path := SceneReferencesFinder.node_path_to_string(state.get_connection_source(connection_idx))
 		for bind_idx in range(bind_values.size()):
 			var template := _new_scene_node_result(scene_path, source_path, "Signal Bind", "", target_path)
 			_scan_variant_for_resource_path(results, target_path, bind_values[bind_idx], template, "bind[%d]" % bind_idx, {}, 0, scene_path)
@@ -615,7 +547,7 @@ func _scan_structured_text_reference_file(results: Array[ReferenceResult], file_
 	if text.find(target_path) == -1:
 		details += " (by UID)"
 
-	_add_unique_result(results, _new_file_result(file_path, "Resource Reference", details, target_path))
+	ReferenceResult.add_unique(results,_new_file_result(file_path, "Resource Reference", details, target_path))
 
 
 func _scan_text_file_for_target_path(results: Array[ReferenceResult], file_path: String, target_path: String, uid_regex: RegEx) -> void:
@@ -629,131 +561,7 @@ func _scan_text_file_for_target_path(results: Array[ReferenceResult], file_path:
 
 	var literal_kind := "Path" if text.find(target_path) != -1 else "UID"
 	var details := "%s literal at line %d" % [literal_kind, line_number]
-	_add_unique_result(results, _new_file_result(file_path, "Text Match", details, target_path))
-
-
-func _scan_variant_for_scene_node_reference(
-	results: Array[ReferenceResult],
-	target_path_set: Dictionary,
-	scene_root: Node,
-	owner_node: Node,
-	value: Variant,
-	source_node_path: String,
-	reference_kind: String,
-	detail_path: String,
-	visited: Dictionary,
-	depth: int,
-) -> void:
-	if depth > 16:
-		return
-
-	if value is Node:
-		var node_value := value as Node
-		if node_value != null:
-			var relative := _normalize_node_path_string(scene_root.get_path_to(node_value))
-			if target_path_set.has(relative):
-				_add_unique_result(results, _new_current_scene_result(source_node_path, reference_kind, detail_path, relative))
-		return
-
-	if value is NodePath:
-		var resolved := _resolve_node_path_reference(scene_root, owner_node, value)
-		if resolved != null:
-			var resolved_relative := _normalize_node_path_string(scene_root.get_path_to(resolved))
-			if target_path_set.has(resolved_relative):
-				_add_unique_result(results, _new_current_scene_result(source_node_path, reference_kind, detail_path, resolved_relative))
-		return
-
-	if value is Resource:
-		var resource := value as Resource
-		if resource == null:
-			return
-
-		var object_id := resource.get_instance_id()
-		if visited.has(object_id):
-			return
-		visited[object_id] = true
-
-		_scan_object_storage_properties_for_scene_reference(
-			results,
-			target_path_set,
-			scene_root,
-			owner_node,
-			resource,
-			source_node_path,
-			reference_kind,
-			detail_path,
-			visited,
-			depth + 1
-		)
-		return
-
-	match typeof(value):
-		TYPE_ARRAY:
-			for index in range(value.size()):
-				_scan_variant_for_scene_node_reference(
-					results,
-					target_path_set,
-					scene_root,
-					owner_node,
-					value[index],
-					source_node_path,
-					reference_kind,
-					"%s[%d]" % [detail_path, index],
-					visited,
-					depth + 1
-				)
-		TYPE_DICTIONARY:
-			for key in value.keys():
-				_scan_variant_for_scene_node_reference(
-					results,
-					target_path_set,
-					scene_root,
-					owner_node,
-					value[key],
-					source_node_path,
-					reference_kind,
-					"%s[%s]" % [detail_path, String(key)],
-					visited,
-					depth + 1
-				)
-		_:
-			pass
-
-
-func _scan_object_storage_properties_for_scene_reference(
-	results: Array[ReferenceResult],
-	target_path_set: Dictionary,
-	scene_root: Node,
-	owner_node: Node,
-	object: Object,
-	source_node_path: String,
-	reference_kind: String,
-	base_detail_path: String,
-	visited: Dictionary,
-	depth: int,
-) -> void:
-	for property_info in object.get_property_list():
-		var usage := int(property_info.get("usage", 0))
-		if (usage & PROPERTY_USAGE_STORAGE) == 0:
-			continue
-
-		var property_name := String(property_info.get("name", ""))
-		if property_name.is_empty():
-			continue
-
-		var property_value: Variant = object.get(property_name)
-		_scan_variant_for_scene_node_reference(
-			results,
-			target_path_set,
-			scene_root,
-			owner_node,
-			property_value,
-			source_node_path,
-			reference_kind,
-			"%s.%s" % [base_detail_path, property_name],
-			visited,
-			depth + 1
-		)
+	ReferenceResult.add_unique(results,_new_file_result(file_path, "Text Match", details, target_path))
 
 
 ## Look for [param target_path] inside [param value], and inside every resource, array and dictionary it contains. [br]
@@ -780,7 +588,7 @@ func _scan_variant_for_resource_path(
 		if resource.resource_path == target_path:
 			var result := template.copy()
 			result.details = detail_path
-			_add_unique_result(results, result)
+			ReferenceResult.add_unique(results,result)
 
 		# mesh surface materials are not always reached through generic property traversal
 		if resource is Mesh:
@@ -835,7 +643,7 @@ func _scan_mesh_surface_materials_for_resource_path(results: Array[ReferenceResu
 		# e.g. "mesh.surface_material[0]"
 		var result := template.copy()
 		result.details = "%s.surface_material[%d]" % [detail_path, surface_index]
-		_add_unique_result(results, result)
+		ReferenceResult.add_unique(results,result)
 
 
 func _should_skip_resource_recursion(resource: Resource, owner_file_path: String) -> bool:
@@ -860,58 +668,6 @@ func _build_scene_target_label(target_nodes: Array[Node], include_children: bool
 	if include_children:
 		label += " (+ children)"
 	return label
-
-
-func _collect_scene_target_paths(scene_root: Node, target_nodes: Array[Node], include_children: bool) -> PackedStringArray:
-	var set := _build_target_path_set(scene_root, target_nodes, include_children)
-	var output: PackedStringArray = []
-	for key in set.keys():
-		output.append(String(key))
-	return output
-
-
-func _build_target_path_set(scene_root: Node, target_nodes: Array[Node], include_children: bool) -> Dictionary:
-	var target_path_set: Dictionary = {}
-
-	for node in target_nodes:
-		if node == null:
-			continue
-		if not scene_root.is_ancestor_of(node) and node != scene_root:
-			continue
-
-		var relative := _normalize_node_path_string(scene_root.get_path_to(node))
-		target_path_set[relative] = true
-
-		if include_children:
-			for descendant in _collect_descendants(node):
-				var descendant_relative := _normalize_node_path_string(scene_root.get_path_to(descendant))
-				target_path_set[descendant_relative] = true
-
-	return target_path_set
-
-
-func _collect_descendants(root: Node) -> Array[Node]:
-	var output: Array[Node] = []
-	for child in root.get_children():
-		if child is Node:
-			output.append(child)
-			output.append_array(_collect_descendants(child))
-	return output
-
-
-func _resolve_node_path_reference(scene_root: Node, owner_node: Node, node_path_value: NodePath) -> Node:
-	# try the owner first because many exported NodePaths are relative
-	if owner_node != null:
-		var relative_candidate := owner_node.get_node_or_null(node_path_value)
-		if relative_candidate != null:
-			return relative_candidate
-
-	if scene_root != null:
-		var root_candidate := scene_root.get_node_or_null(node_path_value)
-		if root_candidate != null:
-			return root_candidate
-
-	return null
 
 
 func _collect_project_files(directory_path: String, output: PackedStringArray) -> void:
@@ -1001,16 +757,6 @@ func _find_first_line_number(text: String, needle: String) -> int:
 	return 1
 
 
-## Add the result, only if there isn't already one with the same text in every column
-func _add_unique_result(results: Array[ReferenceResult], result: ReferenceResult) -> void:
-	var line := result.to_line()
-	for existing: ReferenceResult in results:
-		if existing.to_line() == line:
-			return
-
-	results.append(result)
-
-
 #region new results
 
 
@@ -1029,26 +775,6 @@ func _new_scene_node_result(scene_path: String, node_path: String, kind: String,
 		.set_target_open(ReferenceResult.EOpenAction.FILE, target_path)
 
 
-## Result found in the scene open in editor: a node that references another node of the same scene
-func _new_current_scene_result(source_node_path: String, kind: String, details: String, target_node_path: String) -> ReferenceResult:
-	return ReferenceResult.new(source_node_path, kind, details, target_node_path) \
-		.set_location_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", source_node_path) \
-		.set_target_open(ReferenceResult.EOpenAction.CURRENT_SCENE_NODE, "", target_node_path)
-
-
 #endregion
 
 
-func _normalize_node_path_string(path_value: Variant) -> String:
-	var text := String(path_value)
-	if text.is_empty():
-		return "."
-	return text
-
-
-func _get_node_from_scene_root(scene_root: Node, node_path: String) -> Node:
-	if scene_root == null:
-		return null
-	if node_path.is_empty() or node_path == ".":
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
