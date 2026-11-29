@@ -4,10 +4,6 @@ extends BaseDataCustomInspector
 ## This add custom inspector (editor ui)
 
 
-static func get_script_path() -> String:
-	return (Casts3DAndSpringArmCustomInspector as Script).resource_path
-
-
 func _is_supported_type(object: Object) -> bool:
 	return object is RayCast3D or object is ShapeCast3D or object is SpringArm3D
 

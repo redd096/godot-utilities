@@ -4,10 +4,6 @@ extends BaseDataCustomInspector
 ## This add custom inspector (editor ui)
 
 
-static func get_script_path() -> String:
-	return (AudioStreamPlayerCustomInspector as Script).resource_path
-
-
 func _is_supported_type(object: Object) -> bool:
 	return object is AudioStreamPlayer or object is AudioStreamPlayer2D or object is AudioStreamPlayer3D
 
