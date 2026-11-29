@@ -1,6 +1,9 @@
 @tool
 extends VBoxContainer
 
+## Ignore files inside folders with .gdignore
+const IGNORE_FOLDERS_WITH_GDIGNORE: bool = false
+
 # file types scanned when searching the whole project
 const PROJECT_SCAN_SCENE_EXTENSIONS := {
 	"tscn": true,
@@ -1135,6 +1138,9 @@ func _collect_project_files(directory_path: String, output: PackedStringArray) -
 		var full_path := directory_path.path_join(name)
 		if dir.current_is_dir():
 			if name == ".godot":
+				continue
+			# godot ignores folders that contain a ".gdignore" file (they are not part of the project), so skip them too
+			if IGNORE_FOLDERS_WITH_GDIGNORE and FileAccess.file_exists(full_path.path_join(".gdignore")):
 				continue
 			_collect_project_files(full_path, output)
 		else:
