@@ -492,6 +492,14 @@ func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
 	if not target_class_name.is_empty():
 		class_name_regex = RegEx.create_from_string("\\b%s\\b" % target_class_name)
 
+	# files can be referenced also by uid (e.g. preload("uid://...")), and scenes/resources save it too.
+	# (?![a-z0-9]) = no other letter or digit after it, because uids don't have a fixed length
+	# (so "uid://abc" is not found inside "uid://abcd")
+	var uid_regex: RegEx = null
+	var target_uid := ResourceLoader.get_resource_uid(target_path)
+	if target_uid != ResourceUID.INVALID_ID:
+		uid_regex = RegEx.create_from_string("%s(?![a-z0-9])" % ResourceUID.id_to_text(target_uid))
+
 	for file_path in files:
 		var extension := file_path.get_extension().to_lower()
 		if file_path == target_path:
@@ -503,9 +511,9 @@ func _scan_project_for_resource_path(target_path: String) -> Array[Dictionary]:
 			_scan_resource_file_for_resource_path(results, file_path, target_path)
 
 		if STRUCTURED_TEXT_REFERENCE_EXTENSIONS.has(extension):
-			_scan_structured_text_reference_file(results, file_path, target_path)
+			_scan_structured_text_reference_file(results, file_path, target_path, uid_regex)
 		elif TEXT_SEARCH_EXTENSIONS.has(extension):
-			_scan_text_file_for_target_path(results, file_path, target_path)
+			_scan_text_file_for_target_path(results, file_path, target_path, uid_regex)
 
 		# class_name is used only inside gdscript files
 		if class_name_regex != null and extension == "gd":
@@ -532,8 +540,7 @@ func _scan_text_file_for_class_name(results: Array[Dictionary], file_path: Strin
 	if regex_match == null:
 		return
 
-	# line number = count of new lines before the first match
-	var line_number := text.substr(0, regex_match.get_start()).count("\n") + 1
+	var line_number := _get_line_number(text, regex_match.get_start())
 	_add_unique_result(results, {
 		"location": file_path,
 		"kind": "Class Name",
@@ -688,7 +695,7 @@ func _scan_resource_file_for_resource_path(results: Array[Dictionary], resource_
 	)
 
 
-func _scan_structured_text_reference_file(results: Array[Dictionary], file_path: String, target_path: String) -> void:
+func _scan_structured_text_reference_file(results: Array[Dictionary], file_path: String, target_path: String, uid_regex: RegEx) -> void:
 	# skip simple text matches if we already found a more specific structured resource hit
 	if _file_already_has_resource_result(results, file_path, target_path):
 		return
@@ -696,13 +703,17 @@ func _scan_structured_text_reference_file(results: Array[Dictionary], file_path:
 	var text := _read_small_text_file(file_path)
 	if text.is_empty():
 		return
-	if text.find(target_path) == -1:
+
+	var line_number := _find_path_or_uid_line(text, target_path, uid_regex)
+	if line_number == -1:
 		return
 
-	var line_number := _find_first_line_number(text, target_path)
 	var details := "Direct resource reference at line %d" % line_number
 	if text.find("[ext_resource") != -1:
 		details = "External resource reference at line %d" % line_number
+	# found only by uid (e.g. the saved path is old, because the file was moved outside godot)
+	if text.find(target_path) == -1:
+		details += " (by UID)"
 
 	_add_unique_result(results, {
 		"location": file_path,
@@ -716,18 +727,20 @@ func _scan_structured_text_reference_file(results: Array[Dictionary], file_path:
 	})
 
 
-func _scan_text_file_for_target_path(results: Array[Dictionary], file_path: String, target_path: String) -> void:
+func _scan_text_file_for_target_path(results: Array[Dictionary], file_path: String, target_path: String, uid_regex: RegEx) -> void:
 	var text := _read_small_text_file(file_path)
 	if text.is_empty():
 		return
-	if text.find(target_path) == -1:
+
+	var line_number := _find_path_or_uid_line(text, target_path, uid_regex)
+	if line_number == -1:
 		return
 
-	var line_number := _find_first_line_number(text, target_path)
+	var literal_kind := "Path" if text.find(target_path) != -1 else "UID"
 	_add_unique_result(results, {
 		"location": file_path,
 		"kind": "Text Match",
-		"details": "Path literal at line %d" % line_number,
+		"details": "%s literal at line %d" % [literal_kind, line_number],
 		"target": target_path,
 		"location_action": "file",
 		"location_file_path": file_path,
@@ -1142,6 +1155,25 @@ func _file_already_has_resource_result(results: Array[Dictionary], file_path: St
 			return true
 
 	return false
+
+
+## Returns the line of the first reference to [param target_path] in text, or to its uid if the path is not found.
+## Returns -1 if there are no references
+func _find_path_or_uid_line(text: String, target_path: String, uid_regex: RegEx) -> int:
+	if text.find(target_path) != -1:
+		return _find_first_line_number(text, target_path)
+
+	if uid_regex != null:
+		var uid_match := uid_regex.search(text)
+		if uid_match != null:
+			return _get_line_number(text, uid_match.get_start())
+
+	return -1
+
+
+## Returns the line number of a character index (count of new lines before it)
+func _get_line_number(text: String, index: int) -> int:
+	return text.substr(0, index).count("\n") + 1
 
 
 func _find_first_line_number(text: String, needle: String) -> int:
