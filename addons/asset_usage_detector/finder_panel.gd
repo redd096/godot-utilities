@@ -1,4 +1,5 @@
 @tool
+class_name ReferencesFinderPanel
 extends VBoxContainer
 ## Bottom panel of the plugin: shows the references found by a search, and lets the user open or copy them. [br]
 ## The ui is in finder_panel.tscn, this script fills it with the results
