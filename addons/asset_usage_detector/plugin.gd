@@ -1,8 +1,8 @@
 @tool
 extends EditorPlugin
 
-# main dock panel script
-const FINDER_PANEL_SCRIPT := preload("res://addons/asset_usage_detector/finder_panel.gd")
+# main dock panel scene
+const FINDER_PANEL_SCENE := preload("res://addons/asset_usage_detector/finder_panel.tscn")
 
 # plugin ui
 var _panel: Control
@@ -57,7 +57,7 @@ class FilesystemContextMenuPluginImpl:
 
 func _enter_tree() -> void:
 	# create the dock panel
-	_panel = FINDER_PANEL_SCRIPT.new()
+	_panel = FINDER_PANEL_SCENE.instantiate()
 	_panel.setup(self)
 	_panel_button = add_control_to_bottom_panel(_panel, "References")
 

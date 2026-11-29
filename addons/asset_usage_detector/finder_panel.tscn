@@ -1,0 +1,100 @@
+[gd_scene format=3 uid="uid://df73fpd247cli"]
+
+[ext_resource type="Script" uid="uid://ci64i6saxdatx" path="res://addons/asset_usage_detector/finder_panel.gd" id="1_tm1ng"]
+
+[node name="FinderPanel" type="VBoxContainer" unique_id=1412308631 node_paths=PackedStringArray("title_label", "status_label", "wrap_text_toggle", "file_names_toggle", "rescan_button", "copy_summary_button", "clear_button", "results_tree", "preview_text", "cell_popup")]
+auto_translate_mode = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+size_flags_vertical = 3
+script = ExtResource("1_tm1ng")
+title_label = NodePath("TitleLabel")
+status_label = NodePath("Toolbar/StatusLabel")
+wrap_text_toggle = NodePath("Toolbar/Buttons/WrapTextToggle")
+file_names_toggle = NodePath("Toolbar/Buttons/FileNamesToggle")
+rescan_button = NodePath("Toolbar/Buttons/RescanButton")
+copy_summary_button = NodePath("Toolbar/Buttons/CopySummaryButton")
+clear_button = NodePath("Toolbar/Buttons/ClearButton")
+results_tree = NodePath("ResultsSplit/ResultsTree")
+preview_text = NodePath("ResultsSplit/PreviewBox/PreviewText")
+cell_popup = NodePath("CellPopup")
+
+[node name="TitleLabel" type="Label" parent="." unique_id=965640617]
+layout_mode = 2
+mouse_filter = 1
+text = "Reference Finder"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Toolbar" type="HBoxContainer" parent="." unique_id=1941212287]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusLabel" type="Label" parent="Toolbar" unique_id=1162399392]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Right click a node in the Scene tree or a file in the FileSystem dock."
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Toolbar" unique_id=2055068457]
+layout_mode = 2
+
+[node name="WrapTextToggle" type="CheckButton" parent="Toolbar/Buttons" unique_id=1377251904]
+layout_mode = 2
+tooltip_text = "Long texts go to a new line, instead of being cut."
+text = "Wrap Text"
+
+[node name="FileNamesToggle" type="CheckButton" parent="Toolbar/Buttons" unique_id=1688420651]
+layout_mode = 2
+tooltip_text = "Show only file names instead of full paths (e.g. player.gd instead of res://player/player.gd)."
+text = "File Names Only"
+
+[node name="RescanButton" type="Button" parent="Toolbar/Buttons" unique_id=1841719848]
+layout_mode = 2
+text = "Rescan"
+
+[node name="CopySummaryButton" type="Button" parent="Toolbar/Buttons" unique_id=60261745]
+layout_mode = 2
+text = "Copy Summary"
+
+[node name="ClearButton" type="Button" parent="Toolbar/Buttons" unique_id=2010153709]
+layout_mode = 2
+text = "Clear All"
+
+[node name="ResultsSplit" type="VSplitContainer" parent="." unique_id=1259959834]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ResultsTree" type="Tree" parent="ResultsSplit" unique_id=1146373877]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+columns = 4
+column_titles_visible = true
+hide_root = true
+select_mode = 1
+
+[node name="PreviewBox" type="VBoxContainer" parent="ResultsSplit" unique_id=1109455110]
+layout_mode = 2
+
+[node name="PreviewLabel" type="Label" parent="ResultsSplit/PreviewBox" unique_id=2079583617]
+layout_mode = 2
+text = "Selected Result"
+
+[node name="PreviewText" type="TextEdit" parent="ResultsSplit/PreviewBox" unique_id=740496168]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+placeholder_text = "Select a result to inspect the full text. Double click to open it."
+editable = false
+wrap_mode = 1
+
+[node name="CellPopup" type="PopupMenu" parent="." unique_id=613490951]
+item_count = 2
+item_0/text = "Copy Cell"
+item_0/id = 1
+item_1/text = "Copy Row"
+item_1/id = 2
