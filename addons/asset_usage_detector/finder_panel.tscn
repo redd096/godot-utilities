@@ -49,6 +49,7 @@ text = "Wrap Text"
 [node name="FileNamesToggle" type="CheckButton" parent="Toolbar/Buttons" unique_id=1688420651]
 layout_mode = 2
 tooltip_text = "Show only file names instead of full paths (e.g. player.gd instead of res://player/player.gd)."
+button_pressed = true
 text = "File Names Only"
 
 [node name="RescanButton" type="Button" parent="Toolbar/Buttons" unique_id=1841719848]
