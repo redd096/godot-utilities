@@ -27,6 +27,9 @@ func _init() -> void:
 	# add database picker and preset dropdown in inspector
 	_build_ui()
 
+	# refresh ui after every undo/redo, because the inspector doesn't rebuild custom controls
+	DataPresetsEditorAPI.connect_refresh(_sync_from_target)
+
 
 ## Set the target of this ui
 func set_target(object: Object) -> void:
@@ -150,19 +153,17 @@ func _on_database_selected(property: StringName, value: Variant, _field: StringN
 	# when selected from UI Picker, set database in node
 	var new_database := value as BaseDataPresetsDatabase
 	_set_database(new_database)
-	
-	# clear presets meta, set only database meta
-	DataPresetsAPI.clear_node_preset_and_database(target, _get_database_type())
-	if new_database != null:
-		DataPresetsAPI.set_node_database(target, new_database)
+
+	# clear presets meta, set only database meta (undoable)
+	DataPresetsEditorAPI.set_database_with_undo(target, _get_database_type(), new_database)
 
 	# reset presets dropdown and description
 	_refresh_dropdown()
 	preset_dropdown.select(0)
 	_show_description(null)
 
-	# and mark scene to save
-	EditorInterface.mark_scene_as_unsaved()
+	# # and mark scene to save (not necessary because we have the undo/redo)
+	# EditorInterface.mark_scene_as_unsaved()
 
 
 ## preset selected from dropdown in ui
@@ -173,18 +174,18 @@ func _on_preset_selected(index: int) -> void:
 	# index 0 is None Preset, not present in sorted_presets
 	index = index - 1
 	
-	# set preset metas and show description in ui
+	# set preset metas, apply its values and show description in ui (undoable)
 	if index >= 0 and index < sorted_presets.size():
 		var preset: BaseDataPreset = sorted_presets[index]
-		DataPresetsAPI.set_node_and_apply(target, database, preset)
+		DataPresetsEditorAPI.apply_preset_with_undo(target, database, preset)
 		_show_description(preset)
-	# if wrong preset, clear presets meta and hide description
+	# if wrong preset, clear presets meta and hide description (undoable)
 	else:
-		DataPresetsAPI.clear_node_preset(target, _get_database_type())
+		DataPresetsEditorAPI.clear_preset_with_undo(target, _get_database_type())
 		_show_description(null)
 		
-	# and mark scene to save
-	EditorInterface.mark_scene_as_unsaved()
+	# # and mark scene to save (not necessary because we have the undo/redo)
+	# EditorInterface.mark_scene_as_unsaved()
 
 
 ## on edit variables in database resource

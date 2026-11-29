@@ -32,3 +32,25 @@ extends Resource
 ## Return true if some variable is changed after apply
 @abstract
 func apply_values(node: Object) -> bool
+
+
+## Returns the node properties changed by [method apply_values]. Used to undo them in editor. [br]
+## By default: return every exported property of the preset (except the ones in [BaseDataPreset])
+func get_applied_properties(node: Object) -> Array[StringName]:
+    # properties of this base class (name, id, description)
+    var base_properties: Array[StringName] = []
+    for property: Dictionary in (BaseDataPreset as Script).get_script_property_list():
+        base_properties.append(property.name)
+
+    # cycle every property of the preset and keep only "apply_values" properties
+    var applied: Array[StringName] = []
+    for property: Dictionary in get_script().get_script_property_list():
+        # "usage" says it is an "export" variable
+        if property.usage & PROPERTY_USAGE_EDITOR \
+            # it isn't in BaseDataPreset class
+            and not base_properties.has(property.name) \
+            # this variable is in the node (same check as "apply_values" in the preset overrides)
+            and property.name in node:
+                applied.append(property.name)
+
+    return applied

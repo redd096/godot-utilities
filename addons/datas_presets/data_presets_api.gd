@@ -65,7 +65,12 @@ static func get_node_databases(node: Object) -> Dictionary[StringName, BaseDataP
 	if node == null or not node.has_meta(DataPresetsConstants.META_DATABASES_REF_KEY):
 		return {}
 
-	return node.get_meta(DataPresetsConstants.META_DATABASES_REF_KEY) as Dictionary[StringName, BaseDataPresetsDatabase]
+	# duplicate, so editing the returned dictionary does not modify the meta directly (and nodes duplicated with Ctrl+D do not share it),
+	# but use "assign" to be sure the dictionary is typed and not a generic Dictionary
+	# return node.get_meta(DataPresetsConstants.META_DATABASES_REF_KEY).duplicate() as Dictionary[StringName, BaseDataPresetsDatabase]
+	var result: Dictionary[StringName, BaseDataPresetsDatabase] = {}
+	result.assign(node.get_meta(DataPresetsConstants.META_DATABASES_REF_KEY))
+	return result
 
 
 ## Return every preset ID referenced by this node (key: DatabaseType, value: Preset ID)
@@ -73,7 +78,12 @@ static func get_node_preset_ids(node: Object) -> Dictionary[StringName, String]:
 	if node == null or not node.has_meta(DataPresetsConstants.META_PRESET_IDS_KEY):
 		return {}
 
-	return node.get_meta(DataPresetsConstants.META_PRESET_IDS_KEY) as Dictionary[StringName, String]
+	# duplicate, so editing the returned dictionary does not modify the meta directly (and nodes duplicated with Ctrl+D do not share it),
+	# but use "assign" to be sure the dictionary is typed and not a generic Dictionary
+	# return node.get_meta(DataPresetsConstants.META_PRESET_IDS_KEY).duplicate() as Dictionary[StringName, String]
+	var result: Dictionary[StringName, String] = {}
+	result.assign(node.get_meta(DataPresetsConstants.META_PRESET_IDS_KEY))
+	return result
 
 
 ## Return every preset name referenced by this node (key: DatabaseType, value: Preset name)
@@ -81,7 +91,12 @@ static func get_node_preset_names(node: Object) -> Dictionary[StringName, String
 	if node == null or not node.has_meta(DataPresetsConstants.META_PRESET_NAMES_KEY):
 		return {}
 
-	return node.get_meta(DataPresetsConstants.META_PRESET_NAMES_KEY) as Dictionary[StringName, String]
+	# duplicate, so editing the returned dictionary does not modify the meta directly (and nodes duplicated with Ctrl+D do not share it),
+	# but use "assign" to be sure the dictionary is typed and not a generic Dictionary
+	# return node.get_meta(DataPresetsConstants.META_PRESET_NAMES_KEY).duplicate() as Dictionary[StringName, String]
+	var result: Dictionary[StringName, String] = {}
+	result.assign(node.get_meta(DataPresetsConstants.META_PRESET_NAMES_KEY))
+	return result
 
 
 ## Return every preset referenced by this node (key: DatabaseType, value: Preset)
