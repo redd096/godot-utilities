@@ -27,7 +27,7 @@ static func check_instance(obj: Node, set_dont_destroy_on_load: bool = true, des
 	if current_instance == obj:
 		# and set DontDestroyOnLoad
 		if set_dont_destroy_on_load:
-			_dont_destroy_on_load(obj)
+			_dont_destroy_on_load.call_deferred(obj) # call deferred because this is often called when the tree is adding objects
 		return true
 	# else, destroy and return false
 	else:
